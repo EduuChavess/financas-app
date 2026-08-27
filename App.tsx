@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-// COLE A SUA URL DO APPS SCRIPT AQUI:
+// SUA URL DO APPS SCRIPT:
 const API_URL =
   "https://script.google.com/macros/s/AKfycby9oxo5RseG2tOUab79mrijZmhw4rZ9-wh12f3LoDV9MekTRDtbZPyESRSgHGZ99dHodg/exec";
 
@@ -25,6 +25,14 @@ export interface AccountItem {
   color: string;
   limit?: number;
   initialBalance: number;
+}
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  type: "income" | "expense";
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
 }
 
 export interface Transaction {
@@ -57,16 +65,102 @@ const MONTH_NAMES = [
   "Dezembro",
 ];
 
-const CATEGORY_COLORS: { [key: string]: string } = {
-  Alimentação: "#F59E0B",
-  Transporte: "#3B82F6",
-  Moradia: "#8B5CF6",
-  Saúde: "#EF4444",
-  Lazer: "#EC4899",
-  Educação: "#10B981",
-  Trabalho: "#06B6D4",
-  Outros: "#64748B",
-};
+const DEFAULT_CATEGORIES: CategoryItem[] = [
+  {
+    id: "1",
+    name: "Alimentação",
+    type: "expense",
+    icon: "restaurant-outline",
+    color: "#F59E0B",
+  },
+  {
+    id: "2",
+    name: "Transporte",
+    type: "expense",
+    icon: "car-outline",
+    color: "#3B82F6",
+  },
+  {
+    id: "3",
+    name: "Moradia",
+    type: "expense",
+    icon: "home-outline",
+    color: "#8B5CF6",
+  },
+  {
+    id: "4",
+    name: "Saúde",
+    type: "expense",
+    icon: "medkit-outline",
+    color: "#EF4444",
+  },
+  {
+    id: "5",
+    name: "Lazer",
+    type: "expense",
+    icon: "game-controller-outline",
+    color: "#EC4899",
+  },
+  {
+    id: "6",
+    name: "Educação",
+    type: "expense",
+    icon: "school-outline",
+    color: "#10B981",
+  },
+  {
+    id: "7",
+    name: "Salário",
+    type: "income",
+    icon: "cash-outline",
+    color: "#10B981",
+  },
+  {
+    id: "8",
+    name: "Investimentos",
+    type: "income",
+    icon: "trending-up-outline",
+    color: "#06B6D4",
+  },
+  {
+    id: "9",
+    name: "Outros",
+    type: "expense",
+    icon: "ellipsis-horizontal-circle-outline",
+    color: "#64748B",
+  },
+];
+
+const AVAILABLE_ICONS: (keyof typeof Ionicons.glyphMap)[] = [
+  "restaurant-outline",
+  "cart-outline",
+  "car-outline",
+  "home-outline",
+  "medkit-outline",
+  "fitness-outline",
+  "game-controller-outline",
+  "film-outline",
+  "school-outline",
+  "book-outline",
+  "airplane-outline",
+  "gift-outline",
+  "cash-outline",
+  "wallet-outline",
+  "trending-up-outline",
+  "construct-outline",
+];
+
+const AVAILABLE_COLORS = [
+  "#F59E0B",
+  "#3B82F6",
+  "#8B5CF6",
+  "#EF4444",
+  "#EC4899",
+  "#10B981",
+  "#06B6D4",
+  "#F97316",
+  "#64748B",
+];
 
 const ANDROID_STATUS_BAR_HEIGHT = StatusBar.currentHeight || 24;
 
@@ -77,19 +171,25 @@ export default function App() {
   const [showBalance, setShowBalance] = useState(true);
   const [loading, setLoading] = useState(false);
 
+  // Modais
   const [modalTxVisible, setModalTxVisible] = useState(false);
   const [modalAccountsVisible, setModalAccountsVisible] = useState(false);
   const [modalNewAccountVisible, setModalNewAccountVisible] = useState(false);
+  const [modalCategoriesVisible, setModalCategoriesVisible] = useState(false);
+  const [modalNewCategoryVisible, setModalNewCategoryVisible] = useState(false);
 
+  // Estados dos Dados
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
+  const [categories, setCategories] =
+    useState<CategoryItem[]>(DEFAULT_CATEGORIES);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   // Formulário Transação
   const [txDescription, setTxDescription] = useState("");
   const [txAmount, setTxAmount] = useState("");
   const [txType, setTxType] = useState<"income" | "expense">("expense");
-  const [txCategory, setTxCategory] = useState("Alimentação");
+  const [txCategoryName, setTxCategoryName] = useState("Alimentação");
   const [txAccountId, setTxAccountId] = useState("1");
   const [txInstallments, setTxInstallments] = useState("1");
 
@@ -100,6 +200,13 @@ export default function App() {
   );
   const [accLimit, setAccLimit] = useState("");
   const [accColor, setAccColor] = useState("#3B82F6");
+
+  // Formulário Categoria
+  const [catName, setCatName] = useState("");
+  const [catType, setCatType] = useState<"income" | "expense">("expense");
+  const [catIcon, setCatIcon] =
+    useState<keyof typeof Ionicons.glyphMap>("cart-outline");
+  const [catColor, setCatColor] = useState("#F59E0B");
 
   useEffect(() => {
     fetchDataFromDrive();
@@ -125,6 +232,23 @@ export default function App() {
         if (parsedAcc.length > 0 && !txAccountId) {
           setTxAccountId(parsedAcc[0].id);
         }
+      }
+
+      if (
+        data.categories &&
+        Array.isArray(data.categories) &&
+        data.categories.length > 0
+      ) {
+        const parsedCat: CategoryItem[] = data.categories.map((c: any) => ({
+          id: String(c.id),
+          name: String(c.name),
+          type: (c.type === "income" ? "income" : "expense") as
+            | "income"
+            | "expense",
+          icon: (c.icon || "cart-outline") as keyof typeof Ionicons.glyphMap,
+          color: String(c.color || "#64748B"),
+        }));
+        setCategories(parsedCat);
       }
 
       if (data.transactions && Array.isArray(data.transactions)) {
@@ -160,10 +284,10 @@ export default function App() {
         setTransactions(parsedTx);
       }
     } catch (e) {
-      console.error("Erro ao sincronizar dados do Google Drive:", e);
+      console.error("Erro ao sincronizar com Google Drive:", e);
       Alert.alert(
         "Erro de Conexão",
-        "Não foi possível recuperar os dados da sua planilha.",
+        "Não foi possível recuperar os dados da planilha.",
       );
     } finally {
       setLoading(false);
@@ -218,6 +342,20 @@ export default function App() {
     return (parseFloat(String(acc.initialBalance)) || 0) + income - expense;
   };
 
+  // Helper para buscar metadados de categoria (cor e ícone)
+  const getCategoryMeta = (catName: string) => {
+    const found = categories.find(
+      (c) => c.name.toLowerCase() === catName.toLowerCase(),
+    );
+    return {
+      color: found ? found.color : "#64748B",
+      icon: (found
+        ? found.icon
+        : "ellipsis-horizontal-circle-outline") as keyof typeof Ionicons.glyphMap,
+    };
+  };
+
+  // Estatísticas para a tela de Relatórios
   const expenseTransactions = filteredTransactions.filter(
     (t) => t.type === "expense",
   );
@@ -235,22 +373,25 @@ export default function App() {
   );
 
   const categoryList = Object.keys(categoryStats)
-    .map((categoryName) => {
-      const data = categoryStats[categoryName];
+    .map((cName) => {
+      const data = categoryStats[cName];
       const percentage =
         totalExpense > 0 ? (data.total / totalExpense) * 100 : 0;
+      const meta = getCategoryMeta(cName);
       return {
-        name: categoryName,
+        name: cName,
         total: data.total,
         count: data.count,
         percentage,
-        color: CATEGORY_COLORS[categoryName] || "#64748B",
+        color: meta.color,
+        icon: meta.icon,
       };
     })
     .sort((a, b) => b.total - a.total);
 
   const selectedAccountInForm = accounts.find((a) => a.id === txAccountId);
 
+  // Adicionar Lançamento
   const handleAddTransaction = async () => {
     if (!txDescription.trim() || !txAmount.trim()) {
       Alert.alert("Atenção", "Informe a descrição e o valor.");
@@ -278,6 +419,7 @@ export default function App() {
     const baseYear = selectedDate.getFullYear();
     const baseMonth = selectedDate.getMonth();
     const baseDay = new Date().getDate();
+    const catMeta = getCategoryMeta(txCategoryName);
 
     for (let i = 0; i < numInstallments; i++) {
       const targetDate = new Date(baseYear, baseMonth + i, baseDay);
@@ -296,26 +438,23 @@ export default function App() {
         description: desc,
         amount: installmentAmount,
         type: txType,
-        category: txCategory.trim() || "Outros",
+        category: txCategoryName,
         accountId: txAccountId,
         date: dateStr,
         status: "paid",
-        icon:
-          txType === "income" ? "trending-up-outline" : "trending-down-outline",
+        icon: catMeta.icon,
         installmentGroupId: groupId,
         installmentNumber: i + 1,
         totalInstallments: numInstallments,
       });
     }
 
-    // Atualização otimista na tela
     setTransactions([...newTxList, ...transactions]);
     setModalTxVisible(false);
     setTxDescription("");
     setTxAmount("");
     setTxInstallments("1");
 
-    // Salva no Google Drive
     try {
       await fetch(API_URL, {
         method: "POST",
@@ -328,6 +467,61 @@ export default function App() {
     } catch (e) {
       console.error("Erro ao enviar para o Drive", e);
     }
+  };
+
+  // Adicionar Categoria
+  const handleAddCategory = async () => {
+    if (!catName.trim()) {
+      Alert.alert("Atenção", "Informe o nome da categoria.");
+      return;
+    }
+
+    const newCat: CategoryItem = {
+      id: Date.now().toString(),
+      name: catName.trim(),
+      type: catType,
+      icon: catIcon,
+      color: catColor,
+    };
+
+    setCategories([...categories, newCat]);
+    setModalNewCategoryVisible(false);
+    setCatName("");
+
+    try {
+      await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "add_category",
+          category: newCat,
+        }),
+      });
+    } catch (e) {
+      console.error("Erro ao salvar categoria no Drive", e);
+    }
+  };
+
+  const handleDeleteCategory = (catId: string) => {
+    Alert.alert(
+      "Excluir Categoria",
+      "Deseja realmente remover esta categoria?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Excluir",
+          style: "destructive",
+          onPress: async () => {
+            setCategories(categories.filter((c) => c.id !== catId));
+            await fetch(API_URL, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "delete_category", id: catId }),
+            });
+          },
+        },
+      ],
+    );
   };
 
   const handleDeleteTransaction = (tx: Transaction) => {
@@ -450,6 +644,8 @@ export default function App() {
     return found ? found.name : "Conta Padrão";
   };
 
+  const visibleCategories = categories.filter((c) => c.type === txType);
+
   return (
     <View style={styles.container}>
       <StatusBar
@@ -498,7 +694,7 @@ export default function App() {
         </View>
       )}
 
-      {/* ABA 1: DASHBOARD PRINCIPAL */}
+      {/* ABA 1: DASHBOARD */}
       {activeTab === "dashboard" ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -613,50 +809,44 @@ export default function App() {
               </Text>
             </View>
           ) : (
-            filteredTransactions.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.txRow}
-                onLongPress={() => handleDeleteTransaction(item)}
-              >
-                <View style={styles.txLeft}>
-                  <View
+            filteredTransactions.map((item) => {
+              const meta = getCategoryMeta(item.category);
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.txRow}
+                  onLongPress={() => handleDeleteTransaction(item)}
+                >
+                  <View style={styles.txLeft}>
+                    <View
+                      style={[
+                        styles.txIconBox,
+                        { backgroundColor: meta.color + "20" },
+                      ]}
+                    >
+                      <Ionicons name={meta.icon} size={20} color={meta.color} />
+                    </View>
+                    <View>
+                      <Text style={styles.txTitle}>{item.description}</Text>
+                      <Text style={styles.txSub}>
+                        {item.category} • {getAccountName(item.accountId)} •{" "}
+                        {formatDateDisplay(item.date)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text
                     style={[
-                      styles.txIconBox,
-                      {
-                        backgroundColor:
-                          item.type === "income"
-                            ? "rgba(16, 185, 129, 0.12)"
-                            : "rgba(239, 68, 68, 0.12)",
-                      },
+                      styles.txValue,
+                      { color: item.type === "income" ? "#10B981" : "#1E293B" },
                     ]}
                   >
-                    <Ionicons
-                      name={item.icon}
-                      size={20}
-                      color={item.type === "income" ? "#10B981" : "#EF4444"}
-                    />
-                  </View>
-                  <View>
-                    <Text style={styles.txTitle}>{item.description}</Text>
-                    <Text style={styles.txSub}>
-                      {item.category} • {getAccountName(item.accountId)} •{" "}
-                      {formatDateDisplay(item.date)}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text
-                  style={[
-                    styles.txValue,
-                    { color: item.type === "income" ? "#10B981" : "#1E293B" },
-                  ]}
-                >
-                  {item.type === "income" ? "+" : "-"}{" "}
-                  {formatCurrency(item.amount)}
-                </Text>
-              </TouchableOpacity>
-            ))
+                    {item.type === "income" ? "+" : "-"}{" "}
+                    {formatCurrency(item.amount)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })
           )}
         </ScrollView>
       ) : (
@@ -695,6 +885,9 @@ export default function App() {
 
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Divisão por Categoria</Text>
+            <TouchableOpacity onPress={() => setModalCategoriesVisible(true)}>
+              <Text style={styles.linkText}>Gerenciar Categorias</Text>
+            </TouchableOpacity>
           </View>
 
           {categoryList.length === 0 ? (
@@ -715,16 +908,23 @@ export default function App() {
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 8,
+                      gap: 10,
                     }}
                   >
                     <View
-                      style={[styles.colorDot, { backgroundColor: cat.color }]}
-                    />
-                    <Text style={styles.categoryReportName}>{cat.name}</Text>
-                    <Text style={styles.categoryReportCount}>
-                      ({cat.count}x)
-                    </Text>
+                      style={[
+                        styles.txIconBoxMini,
+                        { backgroundColor: cat.color + "20" },
+                      ]}
+                    >
+                      <Ionicons name={cat.icon} size={16} color={cat.color} />
+                    </View>
+                    <View>
+                      <Text style={styles.categoryReportName}>{cat.name}</Text>
+                      <Text style={styles.categoryReportCount}>
+                        {cat.count} lançamentos
+                      </Text>
+                    </View>
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
                     <Text style={styles.categoryReportValue}>
@@ -753,12 +953,16 @@ export default function App() {
         </ScrollView>
       )}
 
-      {/* BOTÃO FLUTUANTE */}
+      {/* FAB */}
       {activeTab === "dashboard" && (
         <TouchableOpacity
           style={styles.fab}
           activeOpacity={0.85}
-          onPress={() => setModalTxVisible(true)}
+          onPress={() => {
+            const firstCat = visibleCategories[0]?.name || "Outros";
+            setTxCategoryName(firstCat);
+            setModalTxVisible(true);
+          }}
         >
           <Ionicons name="add" size={30} color="#FFFFFF" />
         </TouchableOpacity>
@@ -805,7 +1009,384 @@ export default function App() {
         </TouchableOpacity>
       </View>
 
-      {/* MODAL: GERENCIAR CONTAS */}
+      {/* MODAL 1: NOVO LANÇAMENTO (COM SELETOR VISUAL DE CATEGORIAS) */}
+      <Modal visible={modalTxVisible} animationType="slide" transparent={true}>
+        <View style={styles.modalBg}>
+          <View style={styles.modalBody}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Novo Lançamento</Text>
+              <TouchableOpacity onPress={() => setModalTxVisible(false)}>
+                <Ionicons name="close" size={24} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.segmentedControl}>
+              <TouchableOpacity
+                style={[
+                  styles.segmentBtn,
+                  txType === "expense" && styles.segmentBtnExpense,
+                ]}
+                onPress={() => {
+                  setTxType("expense");
+                  const expCats = categories.filter(
+                    (c) => c.type === "expense",
+                  );
+                  if (expCats.length > 0) setTxCategoryName(expCats[0].name);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    txType === "expense" && styles.segmentTextActive,
+                  ]}
+                >
+                  Despesa
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.segmentBtn,
+                  txType === "income" && styles.segmentBtnIncome,
+                ]}
+                onPress={() => {
+                  setTxType("income");
+                  const incCats = categories.filter((c) => c.type === "income");
+                  if (incCats.length > 0) setTxCategoryName(incCats[0].name);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    txType === "income" && styles.segmentTextActive,
+                  ]}
+                >
+                  Receita
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.fieldLabel}>Descrição</Text>
+            <TextInput
+              style={styles.inputField}
+              placeholder="Ex: Almoço, Farmácia, Combustível"
+              placeholderTextColor="#94A3B8"
+              value={txDescription}
+              onChangeText={setTxDescription}
+            />
+
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.fieldLabel}>Valor Total (R$)</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="0,00"
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="numeric"
+                  value={txAmount}
+                  onChangeText={setTxAmount}
+                />
+              </View>
+
+              {selectedAccountInForm?.type === "credit" &&
+                txType === "expense" && (
+                  <View style={{ width: 110 }}>
+                    <Text style={styles.fieldLabel}>Parcelas</Text>
+                    <TextInput
+                      style={styles.inputField}
+                      placeholder="1"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="numeric"
+                      value={txInstallments}
+                      onChangeText={setTxInstallments}
+                    />
+                  </View>
+                )}
+            </View>
+
+            {/* SELETOR VISUAL DE CATEGORIAS */}
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text style={styles.fieldLabel}>Categoria</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setModalTxVisible(false);
+                  setModalCategoriesVisible(true);
+                }}
+              >
+                <Text style={styles.linkSmallText}>+ Nova Categoria</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 14 }}
+            >
+              {visibleCategories.map((c) => {
+                const isSelected = txCategoryName === c.name;
+                return (
+                  <TouchableOpacity
+                    key={c.id}
+                    style={[
+                      styles.categoryChip,
+                      isSelected && {
+                        backgroundColor: c.color,
+                        borderColor: c.color,
+                      },
+                    ]}
+                    onPress={() => setTxCategoryName(c.name)}
+                  >
+                    <Ionicons
+                      name={c.icon}
+                      size={16}
+                      color={isSelected ? "#FFFFFF" : c.color}
+                    />
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        isSelected && { color: "#FFFFFF", fontWeight: "bold" },
+                      ]}
+                    >
+                      {c.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={styles.fieldLabel}>Conta / Cartão</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 14 }}
+            >
+              {accounts.map((a) => (
+                <TouchableOpacity
+                  key={a.id}
+                  style={[
+                    styles.accountChip,
+                    txAccountId === a.id && {
+                      backgroundColor: a.color,
+                      borderColor: a.color,
+                    },
+                  ]}
+                  onPress={() => setTxAccountId(a.id)}
+                >
+                  <Text
+                    style={[
+                      styles.accountChipText,
+                      txAccountId === a.id && {
+                        color: "#FFFFFF",
+                        fontWeight: "bold",
+                      },
+                    ]}
+                  >
+                    {a.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.saveSubmitBtn}
+              onPress={handleAddTransaction}
+            >
+              <Text style={styles.saveSubmitText}>Confirmar Lançamento</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 2: GERENCIAR CATEGORIAS */}
+      <Modal
+        visible={modalCategoriesVisible}
+        animationType="slide"
+        transparent={true}
+      >
+        <View style={styles.modalBg}>
+          <View style={[styles.modalBody, { maxHeight: "85%" }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Gerenciar Categorias</Text>
+              <TouchableOpacity
+                onPress={() => setModalCategoriesVisible(false)}
+              >
+                <Ionicons name="close" size={24} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              style={{ maxHeight: 340 }}
+            >
+              {categories.map((c) => (
+                <View key={c.id} style={styles.accountManageItem}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <View
+                      style={[
+                        styles.txIconBoxMini,
+                        { backgroundColor: c.color + "20" },
+                      ]}
+                    >
+                      <Ionicons name={c.icon} size={16} color={c.color} />
+                    </View>
+                    <View>
+                      <Text style={styles.accountManageName}>{c.name}</Text>
+                      <Text style={styles.accountManageType}>
+                        {c.type === "expense" ? "Despesa" : "Receita"}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity onPress={() => handleDeleteCategory(c.id)}>
+                    <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.addNewAccountBtn}
+              onPress={() => setModalNewCategoryVisible(true)}
+            >
+              <Ionicons name="add-circle-outline" size={20} color="#3B82F6" />
+              <Text style={styles.addNewAccountText}>Criar Nova Categoria</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 3: CRIAR NOVA CATEGORIA */}
+      <Modal
+        visible={modalNewCategoryVisible}
+        animationType="fade"
+        transparent={true}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.modalBody}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Nova Categoria</Text>
+              <TouchableOpacity
+                onPress={() => setModalNewCategoryVisible(false)}
+              >
+                <Ionicons name="close" size={24} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.segmentedControl}>
+              <TouchableOpacity
+                style={[
+                  styles.segmentBtn,
+                  catType === "expense" && styles.segmentBtnExpense,
+                ]}
+                onPress={() => setCatType("expense")}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    catType === "expense" && styles.segmentTextActive,
+                  ]}
+                >
+                  Despesa
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.segmentBtn,
+                  catType === "income" && styles.segmentBtnIncome,
+                ]}
+                onPress={() => setCatType("income")}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    catType === "income" && styles.segmentTextActive,
+                  ]}
+                >
+                  Receita
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.fieldLabel}>Nome da Categoria</Text>
+            <TextInput
+              style={styles.inputField}
+              placeholder="Ex: Pet, Assinaturas, Combustível"
+              placeholderTextColor="#94A3B8"
+              value={catName}
+              onChangeText={setCatName}
+            />
+
+            {/* PALETA DE CORES */}
+            <Text style={styles.fieldLabel}>Escolha uma Cor</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 14 }}
+            >
+              {AVAILABLE_COLORS.map((color) => (
+                <TouchableOpacity
+                  key={color}
+                  style={[
+                    styles.colorCircle,
+                    { backgroundColor: color },
+                    catColor === color && styles.colorCircleActive,
+                  ]}
+                  onPress={() => setCatColor(color)}
+                />
+              ))}
+            </ScrollView>
+
+            {/* SELEÇÃO DE ÍCONE */}
+            <Text style={styles.fieldLabel}>Escolha um Ícone</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 14 }}
+            >
+              {AVAILABLE_ICONS.map((iconName) => (
+                <TouchableOpacity
+                  key={iconName}
+                  style={[
+                    styles.iconPickerBtn,
+                    catIcon === iconName && {
+                      backgroundColor: catColor,
+                      borderColor: catColor,
+                    },
+                  ]}
+                  onPress={() => setCatIcon(iconName)}
+                >
+                  <Ionicons
+                    name={iconName}
+                    size={20}
+                    color={catIcon === iconName ? "#FFFFFF" : "#475569"}
+                  />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={styles.saveSubmitBtn}
+              onPress={handleAddCategory}
+            >
+              <Text style={styles.saveSubmitText}>Salvar Categoria</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL 4: GERENCIAR CONTAS */}
       <Modal
         visible={modalAccountsVisible}
         animationType="slide"
@@ -864,7 +1445,7 @@ export default function App() {
         </View>
       </Modal>
 
-      {/* MODAL: NOVA CONTA */}
+      {/* MODAL 5: NOVA CONTA */}
       <Modal
         visible={modalNewAccountVisible}
         animationType="fade"
@@ -974,164 +1555,6 @@ export default function App() {
               onPress={handleAddAccount}
             >
               <Text style={styles.saveSubmitText}>Salvar Conta</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* MODAL: NOVO LANÇAMENTO */}
-      <Modal visible={modalTxVisible} animationType="slide" transparent={true}>
-        <View style={styles.modalBg}>
-          <View style={styles.modalBody}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Novo Lançamento</Text>
-              <TouchableOpacity onPress={() => setModalTxVisible(false)}>
-                <Ionicons name="close" size={24} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.segmentedControl}>
-              <TouchableOpacity
-                style={[
-                  styles.segmentBtn,
-                  txType === "expense" && styles.segmentBtnExpense,
-                ]}
-                onPress={() => setTxType("expense")}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    txType === "expense" && styles.segmentTextActive,
-                  ]}
-                >
-                  Despesa
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.segmentBtn,
-                  txType === "income" && styles.segmentBtnIncome,
-                ]}
-                onPress={() => setTxType("income")}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    txType === "income" && styles.segmentTextActive,
-                  ]}
-                >
-                  Receita
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.fieldLabel}>Descrição</Text>
-            <TextInput
-              style={styles.inputField}
-              placeholder="Ex: Smartphone, Mercado, Gasolina"
-              placeholderTextColor="#94A3B8"
-              value={txDescription}
-              onChangeText={setTxDescription}
-            />
-
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fieldLabel}>Valor Total (R$)</Text>
-                <TextInput
-                  style={styles.inputField}
-                  placeholder="0,00"
-                  placeholderTextColor="#94A3B8"
-                  keyboardType="numeric"
-                  value={txAmount}
-                  onChangeText={setTxAmount}
-                />
-              </View>
-
-              {selectedAccountInForm?.type === "credit" &&
-                txType === "expense" && (
-                  <View style={{ width: 110 }}>
-                    <Text style={styles.fieldLabel}>Parcelas</Text>
-                    <TextInput
-                      style={styles.inputField}
-                      placeholder="1"
-                      placeholderTextColor="#94A3B8"
-                      keyboardType="numeric"
-                      value={txInstallments}
-                      onChangeText={setTxInstallments}
-                    />
-                  </View>
-                )}
-            </View>
-
-            {selectedAccountInForm?.type === "credit" &&
-              txType === "expense" &&
-              parseInt(txInstallments, 10) > 1 &&
-              parseFloat(txAmount.replace(",", ".")) > 0 && (
-                <View style={styles.installmentPreview}>
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={16}
-                    color="#8B5CF6"
-                  />
-                  <Text style={styles.installmentPreviewText}>
-                    {txInstallments}x de{" "}
-                    {formatCurrency(
-                      parseFloat(txAmount.replace(",", ".")) /
-                        parseInt(txInstallments, 10),
-                    )}{" "}
-                    por mês
-                  </Text>
-                </View>
-              )}
-
-            <Text style={styles.fieldLabel}>Categoria</Text>
-            <TextInput
-              style={styles.inputField}
-              placeholder="Ex: Alimentação, Transporte, Moradia, Lazer, Saúde"
-              placeholderTextColor="#94A3B8"
-              value={txCategory}
-              onChangeText={setTxCategory}
-            />
-
-            <Text style={styles.fieldLabel}>Selecionar Conta / Cartão</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginBottom: 14 }}
-            >
-              {accounts.map((a) => (
-                <TouchableOpacity
-                  key={a.id}
-                  style={[
-                    styles.accountChip,
-                    txAccountId === a.id && {
-                      backgroundColor: a.color,
-                      borderColor: a.color,
-                    },
-                  ]}
-                  onPress={() => setTxAccountId(a.id)}
-                >
-                  <Text
-                    style={[
-                      styles.accountChipText,
-                      txAccountId === a.id && {
-                        color: "#FFFFFF",
-                        fontWeight: "bold",
-                      },
-                    ]}
-                  >
-                    {a.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            <TouchableOpacity
-              style={styles.saveSubmitBtn}
-              onPress={handleAddTransaction}
-            >
-              <Text style={styles.saveSubmitText}>Confirmar Lançamento</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1267,6 +1690,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontSize: 13,
   },
+  linkSmallText: {
+    color: "#3B82F6",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   counterText: {
     color: "#64748B",
     fontSize: 12,
@@ -1319,6 +1747,13 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  txIconBoxMini: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1539,20 +1974,6 @@ const styles = StyleSheet.create({
     color: "#0F172A",
     marginBottom: 12,
   },
-  installmentPreview: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#F5F3FF",
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  installmentPreviewText: {
-    color: "#8B5CF6",
-    fontSize: 13,
-    fontWeight: "600",
-  },
   saveSubmitBtn: {
     backgroundColor: "#0F172A",
     borderRadius: 12,
@@ -1614,5 +2035,42 @@ const styles = StyleSheet.create({
   accountChipText: {
     fontSize: 13,
     color: "#475569",
+  },
+  categoryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: "#F1F5F9",
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  categoryChipText: {
+    fontSize: 13,
+    color: "#475569",
+  },
+  colorCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    marginRight: 10,
+  },
+  colorCircleActive: {
+    borderWidth: 3,
+    borderColor: "#0F172A",
+  },
+  iconPickerBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 8,
   },
 });
